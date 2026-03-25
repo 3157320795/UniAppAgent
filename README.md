@@ -1,0 +1,138 @@
+# 项目结构说明
+
+该项目为一个工作流服务：
+- **阶段1**：根据 `product_name` 生成“产品功能设计文档”（Markdown），并保存到 `assets/function_docs/`
+- **阶段2**：用户确认后，将已保存的文档内容提交到 Google Stitch（通过 MCP），并在指定等待时间后拉取生成资源（截图/HTML）保存到本地
+
+---
+
+# 本地启动
+
+## 1) 环境准备（推荐 Python 3.12）
+macOS + Homebrew 建议使用：
+
+```bash
+brew install python@3.12
+/opt/homebrew/bin/python3.12 -m venv .venv312
+source .venv312/bin/activate
+pip install -r requirements.txt
+```
+
+## 2) 配置环境变量
+复制并修改 `.env`（注意：路径包含空格时必须加引号）：
+
+```bash
+cp .env.example .env
+```
+
+启动前加载：
+
+```bash
+set -a
+source .env
+set +a
+```
+
+关键变量：
+- `COZE_WORKLOAD_IDENTITY_API_KEY`
+- `COZE_WORKSPACE_PATH`（例如：`"/Users/xxx/Coze/projects 2"`）
+- `GOOGLE_STITCH_API_KEY`（用于 Stitch MCP）
+
+## 3) 启动 HTTP 服务（FastAPI / uvicorn）
+
+```bash
+source .venv312/bin/activate
+set -a && source .env && set +a
+python src/main.py -m http -p 5000
+```
+
+健康检查：
+
+```bash
+curl -sS http://127.0.0.1:5000/health
+```
+
+---
+
+# 接口说明
+
+## 1) 生成文档（默认不提交 Stitch）
+`POST /run`
+
+请求：
+```json
+{"product_name":"智能记账本"}
+```
+
+响应关键字段：
+- `product_id`: 形如 `{产品名}__{run_id}`
+- `product_info`: 功能设计文档（Markdown）
+- `saved_files`: 会包含落盘路径（`assets/function_docs/{product_id}.md`）
+
+示例：
+
+```bash
+curl -sS -X POST 'http://127.0.0.1:5000/run' \
+  -H 'Content-Type: application/json' \
+  -d '{"product_name":"智能记账本"}'
+```
+
+## 2) 确认后提交 Stitch（同一接口）
+`POST /run`
+
+请求（确认提交）：
+```json
+{"product_name":"智能记账本","confirmed":true}
+```
+
+可选参数：
+- `stitch_wait_seconds`: 提交后最多等待多少秒轮询资源（默认 300）
+- `save_dir`: 生成资源保存目录（默认 `assets/stitch`）
+
+示例：
+
+```bash
+curl -sS -X POST 'http://127.0.0.1:5000/run' \
+  -H 'Content-Type: application/json' \
+  -d '{"product_name":"智能记账本","confirmed":true,"stitch_wait_seconds":300,"save_dir":"assets/stitch"}'
+```
+
+## 3) 按文档 id 提交 Stitch（不重新生成文档）
+`POST /submit_by_id/{doc_run_id}`
+
+说明：
+- `doc_run_id` 是文件名 `xxx__{doc_run_id}.md` 里的 uuid 部分
+- 服务会自动读取 `assets/function_docs/*__{doc_run_id}.md` 并提交 Stitch
+
+示例：
+
+```bash
+curl -sS -X POST 'http://127.0.0.1:5000/submit_by_id/0a808734-bbd3-4192-b8d9-5a4071d0c645' \
+  -H 'Content-Type: application/json' \
+  -d '{"stitch_wait_seconds":300,"save_dir":"assets/stitch"}'
+```
+
+## 4) 其他常用接口
+- `GET /graph_parameter`: 获取工作流入参/出参 schema
+- `POST /stream_run`: SSE 流式运行
+- `POST /cancel/{run_id}`: 取消指定 run（推荐配合请求头 `x-run-id`）
+
+
+---
+
+# 旧脚本（仍可用）
+## 运行流程
+```bash
+bash scripts/local_run.sh -m flow
+```
+
+## 运行节点
+```bash
+bash scripts/local_run.sh -m node -n node_name
+```
+
+## 启动 HTTP 服务（脚本）
+```bash
+bash scripts/http_run.sh -p 5000
+```
+

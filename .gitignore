@@ -1,0 +1,33 @@
+.DS_Store
+
+# Python
+__pycache__/
+__init__.py
+*.py[cod]
+*.pyd
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtualenv
+.venv/
+.venv*/
+.venv312/
+venv/
+
+# Env / local config (secrets)
+.env
+.env.*
+!.env.example
+*.local
+*.secret
+*.pem
+*.key
+
+# Generated assets/resources
+assets/function_docs/
+assets/stitch/
+
+# Logs / runtime
+*.log
+logs/
