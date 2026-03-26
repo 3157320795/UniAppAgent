@@ -114,7 +114,79 @@ curl -sS -X POST 'http://127.0.0.1:5000/submit_by_id/0a808734-bbd3-4192-b8d9-5a4
   -d '{"stitch_wait_seconds":300,"save_dir":"assets/stitch"}'
 ```
 
-## 4) 其他常用接口
+## 4) 拉取 Stitch 项目资产（批量下载 Screens 的截图/HTML）
+`POST /fetch_stitch_assets`
+
+用途：
+- 当你已经拿到 Stitch 的 `project_id`（不带 `projects/` 前缀），希望**重新批量拉取**该项目下所有 screens 的生成物（`screenshot.png` 与 `screen.html`）并保存到本地时使用
+- 该接口会调用 Stitch MCP 的 `list_screens`，并下载每个 screen 的 `screenshot.downloadUrl` 与 `htmlCode.downloadUrl`
+
+请求参数：
+- `project_id`（必填）：Stitch 项目 ID（不带 `projects/` 前缀）
+- `api_key`（可选）：Google Stitch API Key；不传则使用环境变量 `GOOGLE_STITCH_API_KEY`
+- `save_dir`（可选）：保存目录（相对工作区，默认 `assets/stitch`）
+- `prefer_screen_name`（可选）：保留字段（目前不会影响下载逻辑）
+
+示例：
+
+```bash
+curl -sS -X POST 'http://127.0.0.1:5000/fetch_stitch_assets' \
+  -H 'Content-Type: application/json' \
+  -d '{"project_id":"13492189359683220425","save_dir":"assets/stitch"}'
+```
+
+返回说明（关键字段）：
+- `ok`: 是否成功拉取到 screens 并完成下载尝试
+- `project_id`: 你传入的项目 ID
+- `count`: screens 数量
+- `items`: 每个 screen 的下载/落盘结果（含 `screen_name`、`screen_id`、`saved_screenshot`、`saved_html`）
+- `saved_files`: 实际保存到本地的文件路径列表
+
+落盘路径规则：
+- `assets/stitch/{project_id}/{screen_title_or_id}/screenshot.png`
+- `assets/stitch/{project_id}/{screen_title_or_id}/screen.html`
+
+说明：
+- `{screen_title_or_id}` 优先使用 Stitch 返回的 screen `title`（会做安全字符清理），若为空则使用 `screen_id`
+- 若多个 screen 的 `title` 重名，会自动追加后缀 `__{screen_id前8位}` 以避免覆盖
+
+## 5) 查询 Stitch 项目信息
+`GET /get_stitch_project/{project_id}`
+
+用途：
+- 当你只需要查看 Stitch 项目元信息（项目名、screen 实例信息、状态等），而不需要下载 screen 资产时使用
+- 该接口会调用 Stitch MCP 的 `get_project`，请求参数为 `name=projects/{project_id}`
+
+路径参数：
+- `project_id`（必填）：Stitch 项目 ID（不带 `projects/` 前缀）
+
+认证参数（二选一）：
+- query 参数 `api_key`：例如 `?api_key=AIza...`
+- 请求头 `X-Stitch-Api-Key`
+- 若都不传，则回退使用环境变量 `GOOGLE_STITCH_API_KEY`
+
+示例：
+
+```bash
+curl -sS "http://127.0.0.1:5000/get_stitch_project/9176054261514250787"
+```
+
+```bash
+curl -sS "http://127.0.0.1:5000/get_stitch_project/9176054261514250787?api_key=YOUR_API_KEY"
+```
+
+返回说明（关键字段）：
+- `ok`: 是否成功
+- `project_id`: 你传入的项目 ID
+- `project`: 结构化后的项目信息（由 Stitch MCP 响应解析得到）
+- `raw_response`: Stitch MCP 原始响应（便于排查）
+
+异常说明：
+- 未提供可用 API Key 时，返回 `400`，错误为 `GOOGLE_STITCH_API_KEY missing`
+- `project_id` 为空时，返回 `400`，错误为 `project_id is required`
+- 若 Stitch MCP 调用失败，接口返回 `ok=false`，并在 `response` 字段返回原始错误信息
+
+## 6) 其他常用接口
 - `GET /graph_parameter`: 获取工作流入参/出参 schema
 - `POST /stream_run`: SSE 流式运行
 - `POST /cancel/{run_id}`: 取消指定 run（推荐配合请求头 `x-run-id`）
